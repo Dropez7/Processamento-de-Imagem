@@ -1,0 +1,155 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{geometry}
+\geometry{top=1.8cm, bottom=1.8cm, left=1.8cm, right=1.8cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\textbf{PathoShift-CRC: Avaliação Experimental de Normalização Cromática e Filtragem Adaptativa na Classificação Robusta de Imagens Histopatológicas}}
+\author{
+  \textbf{Pedro Henrique Silva de Albuquerque} \and
+  \textbf{Rafael França} \\
+  \small Disciplina de Processamento de Imagens -- Universidade Federal Rural do Rio de Janeiro (UFRRJ)
+}
+\date{Dezembro de 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.5cm}
+
+\section{Objetivo e Pergunta de Investigação}
+Imagens histopatológicas coradas com Hematoxilina e Eosina (H\&E) sofrem variações severas causadas por protocolos laboratoriais distintos, iluminação de escâneres, desfoque óptico, ruído de sensor e compressão de armazenamento. O objetivo deste trabalho é investigar o impacto de operações clássicas de processamento de imagens na estabilidade de classificadores de patches microscópicos de tecido colorretal sob degradações controladas.
+
+\textbf{Pergunta de investigação:} \emph{A combinação de filtragem bilateral preservadora de bordas, normalização de coloração de Reinhard no espaço CIE LAB e equalização adaptativa de luminância (CLAHE) reduz a queda de F1-macro sob perturbações de brilho/contraste, compressão JPEG, desfoque gaussiano e ruído gaussiano em comparação ao processamento direto em RGB?}
+
+\textbf{Hipótese:} Como o espaço CIE LAB desacopla luminância ($L^*$) e cromaticidade ($a^*, b^*$), espera-se que a padronização estatística de cor aliada à suavização seletiva de ruído estabilize as representações visuais frente a deslocamentos fotométricos, embora possa atenuar pistas absolutas de densidade óptica em classes de baixa celularidade.
+
+\section{Dados, Partições e Análise Exploratória Inicial}
+Utilizou-se exclusivamente o subconjunto oficial \textbf{PathoShift-CRC}, derivado do repositório público \nolinkurl{NCT-CRC-HE-100K-NONORM} \cite{kather2018}. O conjunto abrange \textbf{11.250 patches TIFF RGB} ($224 \times 224 \times 3$, 8 bits por canal) distribuídos de forma perfeitamente balanceada em nove classes teciduais: tecido adiposo (\texttt{ADI}), fundo sem tecido (\texttt{BACK}), detritos (\texttt{DEB}), linfócitos (\texttt{LYM}), muco (\texttt{MUC}), músculo liso (\texttt{MUS}), mucosa normal (\texttt{NORM}), estroma associado a tumor (\texttt{STR}) e epitélio de adenocarcinoma (\texttt{TUM}).
+
+\begin{itemize}
+  \item \textbf{Treino (\texttt{train.csv}):} 9.000 imagens (1.000 por classe), usadas exclusivamente para ajuste de estatísticas de cor, escalonadores e treinamento dos classificadores.
+  \item \textbf{Validação (\texttt{validation.csv}):} 2.250 imagens (250 por classe), usadas para comparação controlada e estudo de ablação.
+  \item \textbf{Robustez (\texttt{robustness.csv}):} 2.250 casos derivados determinísticamente de \texttt{validation.csv} por meio de quatro perturbações controladas por \emph{seed} individual: variação de brilho/contraste (\texttt{brightness=0.15;contrast=1.20}), compressão JPEG (\texttt{quality=35}), desfoque gaussiano (\texttt{sigma=1.2}) e ruído gaussiano aditivo (\texttt{stddev=12}).
+\end{itemize}
+
+A análise exploratória sobre uma amostra estratificada de 495 imagens de treino confirmou dimensões uniformes ($224 \times 224$) e forte separação espectral e textural entre classes: \texttt{BACK} apresenta luminância média máxima ($L^* = 242{,}1$) e baixa variância do Laplaciano (foco/textura), enquanto \texttt{LYM} e \texttt{TUM} exibem elevada densidade nuclear no canal $a^*$ (espectro verde--magenta da eosina/hematoxilina) e alta energia de bordas.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\linewidth]{figures/sharpness_boxplot.png}
+  \hfill
+  \includegraphics[width=0.48\linewidth]{figures/fig_perturbations_and_preproc.png}
+  \caption{\textbf{Esquerda:} Distribuição da nitidez (variância do Laplaciano) por classe no treino. \textbf{Direita:} Efeito visual das quatro perturbações de \texttt{robustness.csv} e restauração pelo pipeline proposto.}
+  \label{fig:eda_preproc}
+\end{figure}
+
+\section{Baseline e Proposta de Pré-processamento}
+O projeto foi estruturado do zero de forma modular (\texttt{src/}), garantindo execução local em CPU sem dependências externas de inferência:
+
+\begin{enumerate}
+  \item \textbf{Baseline Reproduzível (\texttt{baseline}):} Opera diretamente sobre imagens RGB brutas sem normalização cromática. Extrai um vetor de 139 descritores clássicos por imagem: histogramas normalizados de 16 \emph{bins} + média e desvio-padrão por canal RGB (54), histogramas HSV de 16 \emph{bins} (48), histograma de Padrões Binários Locais (LBP, 8 vizinhos, 32 \emph{bins}) e 5 estatísticas de gradiente Sobel e Laplaciano em escala de cinza, seguidos por \texttt{StandardScaler} e Regressão Logística multinomial ($C=1{,}0$).
+  \item \textbf{Pipeline de Processamento Proposto (\texttt{HistopathPreprocessor}):} Sequência determinística de três estágios ajustada exclusivamente em \texttt{train.csv}:
+  \begin{itemize}
+    \item \emph{Filtragem Bilateral:} Suavização espacial ($d=5$, $\sigma_{\text{color}}=35$, $\sigma_{\text{space}}=35$) para atenuar ruído aditivo e blocos JPEG preservando contornos nucleares e membranas.
+    \item \emph{Normalização de Coloração Reinhard em CIE LAB:} Conversão BGR $\rightarrow$ LAB e alinhamento afim por canal utilizando a média ($\mu_{\text{treino}} = [184{,}4;\, 146{,}9;\, 114{,}8]$) e o desvio-padrão ($\sigma_{\text{treino}} = [36{,}8;\, 13{,}7;\, 10{,}6]$) estimados no treino, com piso $\sigma_{\text{src}} \ge 2{,}0$ para evitar divisão por zero em regiões homogêneas.
+    \item \emph{CLAHE no Canal $L^*$:} Equalização adaptativa de histograma limitada por contraste (\texttt{clipLimit=1.5}, grade $8 \times 8$) aplicada exclusivamente à luminância, restaurando contraste estrutural após desfoque sem distorcer a cromaticidade ($a^*, b^*$).
+  \end{itemize}
+  \item \textbf{Proposta Completa (\texttt{proposed\_full}):} Combina o pré-processamento proposto com extração local de embeddings de 512 dimensões via \texttt{ResNet18} pré-treinada (pesos locais de $44{,}7\text{ MiB}$) e Regressão Logística calibrada ($C=1{,}0$, artefato de $0{,}03\text{ MiB}$).
+\end{enumerate}
+
+\section{Protocolo Experimental, Ablação e Métricas}
+Todos os experimentos utilizaram \texttt{SEED = 42}. Nenhuma imagem ou estatística de \texttt{validation.csv} ou \texttt{robustness.csv} foi usada no ajuste do pré-processador ou do classificador. Embora as partições sejam balanceadas, adotou-se o \textbf{F1-macro} como métrica primária — penalizando igualmente quedas em classes morfologicamente difíceis (\texttt{STR}, \texttt{MUS}, \texttt{TUM}) — acompanhado de acurácia, precisão/revocação por classe, matriz de confusão e queda absoluta/relativa ($\Delta\text{F1} = \text{F1}_{\text{val}} - \text{F1}_{\text{rob}}$).
+
+Para isolar o efeito de cada componente, executou-se uma ablação em cinco configurações sob protocolo idêntico: (i) \texttt{baseline} (clássico RGB); (ii) \nolinkurl{ablation\_preproc\_classic} (clássico + pré-processamento completo); (iii) \texttt{ablation\_resnet\_raw} (\texttt{ResNet18} em RGB puro); (iv) \texttt{ablation\_resnet\_color} (\texttt{ResNet18} + apenas Reinhard LAB); e (v) \texttt{proposed\_full} (\texttt{ResNet18} + pré-processamento completo).
+
+\section{Resultados Quantitativos}
+A Tabela~\ref{tab:ablation} consolida o desempenho comparativo e os tempos de inferência medidos estritamente em CPU (Windows, 12 núcleos lógicos, Python 3.14). Todos os modelos concluíram a inferência dos 2.250 patches em menos de 65 segundos, atendendo com folga ao teto de 10 minutos.
+
+\begin{table}[H]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Configuração} & \textbf{F1-macro Val.} & \textbf{F1-macro Rob.} & \textbf{$\Delta$F1-macro} & \textbf{Queda Rel.} & \textbf{Inf. CPU (Val/Rob)} \\
+    \midrule
+    \texttt{baseline} (Clássico RGB) & 0,9331 & 0,5496 & 0,3835 & -41,10\% & 14,98s / 15,20s \\
+    \texttt{ablation\_preproc\_classic} & 0,9237 & 0,5860 & 0,3377 & -36,56\% & 26,67s / 26,11s \\
+    \texttt{ablation\_resnet\_raw} & \textbf{0,9370} & \textbf{0,8481} & \textbf{0,0889} & \textbf{-9,49\%} & 51,15s / 51,87s \\
+    \texttt{ablation\_resnet\_color} (Reinhard) & 0,9224 & 0,8071 & 0,1153 & -12,50\% & 60,99s / 61,11s \\
+    \texttt{proposed\_full} (Entrega Oficial) & 0,9289 & 0,8197 & 0,1093 & -11,76\% & 64,51s / 64,53s \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \caption{Comparação controlada e estudo de ablação entre validação limpa e conjunto de robustez ($n = 2.250$).}
+  \label{tab:ablation}
+\end{table}
+
+Os resultados revelam dois comportamentos distintos e complementares:
+\begin{itemize}
+  \item \textbf{Ganho sobre o baseline e no domínio clássico:} A proposta completa supera o baseline em \textbf{+0,2701} de F1-macro na robustez ($0{,}8197$ vs. $0{,}5496$). Quando o extrator é fixado nos descritores clássicos (\texttt{ablation\_preproc\_classic}), o pipeline de processamento proposto eleva o F1-macro sob perturbação de $0{,}5496$ para $0{,}5860$ ($+0{,}0364$), confirmando que a padronização cromática e a filtragem protegem descritores manuais de cor/textura.
+  \item \textbf{Efeito da normalização por patch em representações profundas:} Na família \texttt{ResNet18}, o uso isolado de Reinhard por patch (\texttt{ablation\_resnet\_color}) reduziu o F1-macro de robustez de $0{,}8481$ para $0{,}8071$. A inclusão da filtragem bilateral e do CLAHE (\texttt{proposed\_full}) recuperou $+0{,}0126$ ($0{,}8197$), mitigando parte da degradação, mas manteve uma diferença de $-0{,}0284$ em relação ao \texttt{ablation\_resnet\_raw}.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{lccccccccc|c}
+    \toprule
+    \textbf{Métrica (\texttt{proposed\_full})} & \textbf{ADI} & \textbf{BACK} & \textbf{DEB} & \textbf{LYM} & \textbf{MUC} & \textbf{MUS} & \textbf{NORM} & \textbf{STR} & \textbf{TUM} & \textbf{Macro} \\
+    \midrule
+    F1 Validação Limpa & 0,9859 & 0,9899 & 0,9243 & 0,9821 & 0,9280 & 0,8623 & 0,9256 & 0,8554 & 0,9069 & \textbf{0,9289} \\
+    F1 Robustez & 0,8960 & 0,8935 & 0,7853 & 0,9264 & 0,7514 & 0,7429 & 0,8531 & 0,7460 & 0,7824 & \textbf{0,8197} \\
+    Variação ($\text{F1}_{\text{rob}} - \text{F1}_{\text{val}}$) & -0,0899 & -0,0964 & -0,1390 & -0,0558 & -0,1766 & -0,1195 & -0,0724 & -0,1094 & -0,1245 & \textbf{-0,1093} \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \caption{Desempenho estratificado por classe da proposta oficial (\texttt{proposed\_full}) avaliada via \texttt{evaluate\_pathoshift\_crc.mjs}.}
+  \label{tab:per_class}
+\end{table}
+
+\section{Análise de Erros e Interpretação Visual}
+A inspeção das matrizes de confusão (Figura~\ref{fig:cm_errors}) e dos exemplos visuais evidencia três mecanismos principais de falha:
+
+\begin{enumerate}
+  \item \textbf{Amplificação de contraste em fundo homogêneo (\texttt{BACK} $\rightarrow$ \texttt{DEB}):} Na validação limpa, nenhuma imagem \texttt{BACK} foi confundida com \texttt{DEB}. No conjunto de robustez, 34 amostras \texttt{BACK} foram preditas como \texttt{DEB}. Como a normalização de Reinhard ajusta cada tile individualmente à variância média do dataset ($\sigma_{\text{treino}}$), patches vazios submetidos a ruído gaussiano ou blocos JPEG têm seu ruído de fundo esticado para o espectro cromático de tecido necrótico/detritos.
+  \item \textbf{Sobreposição histológica entre \texttt{MUS} e \texttt{STR}:} Mesmo na validação limpa, 23 amostras de músculo liso (\texttt{MUS}) foram classificadas como estroma (\texttt{STR}) e 19 \texttt{STR} como \texttt{MUS} (36 e 14 na robustez). Ambas as classes são compostas por feixes eosinofílicos alongados com núcleos fusiformes, diferenciando-se sutilmente pela organização fibrilar — característica atenuada pelo desfoque gaussiano ($\sigma=1{,}2$).
+  \item \textbf{Perda de revocação tumoral (\texttt{TUM}) e mucinosa (\texttt{MUC}):} Sob perturbação, a revocação de \texttt{TUM} caiu de $0{,}896$ para $0{,}676$, com 23 tiles tumorais preditos como mucosa normal (\texttt{NORM}) e 20 como \texttt{DEB}. A perda de nitidez nuclear induzida pelo desfoque e pela compressão JPEG (\texttt{quality=35}) suaviza a atipia arquitetural das glândulas neoplásicas, aproximando-as visualmente do epitélio colunar organizado de \texttt{NORM}.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig_confusion_matrices.png}
+  \caption{Matrizes de confusão normalizadas da proposta oficial (\texttt{proposed\_full}) na validação limpa (esquerda) e no conjunto de robustez (direita).}
+  \label{fig:cm_errors}
+\end{figure}
+
+\section{Limitações, Riscos de Generalização e Ética}
+\begin{itemize}
+  \item \textbf{Ausência de agrupamento por paciente:} O dataset original \texttt{NCT-CRC-HE-100K-NONORM} não fornece metadados de identificação de paciente por tile \cite{kather2018}. Consequentemente, patches distintos de uma mesma lâmina ou paciente podem coexistir entre treino e validação, tornando o desempenho experimental otimista em relação a uma validação clínica externa inter-paciente.
+  \item \textbf{Limitação da normalização estatística por patch:} O estudo de ablação demonstrou que aplicar normalização de Reinhard por recorte individual penaliza classes de baixa densidade celular (\texttt{BACK}, \texttt{ADI}, \texttt{MUC}) ao destruir a referência absoluta de densidade óptica da lâmina inteira (WSI). Métodos baseados em deconvolução de stain por SVD (Macenko) ou normalização condicionada à máscara de tecido tendem a ser mais adequados.
+  \item \textbf{Escopo não clínico:} Este sistema tem finalidade exclusivamente acadêmica e experimental sobre dados públicos anonimizados. Não constitui dispositivo médico, não gera laudo diagnóstico e não deve ser empregado em decisões clínicas ou substituição de patologistas.
+\end{itemize}
+
+\section{AI-Assisted Engineering}
+Ferramentas de inteligência artificial generativa (Claude Code e Gemini) foram utilizadas como apoio na estruturação modular dos scripts em Python (\texttt{src/}), na depuração da resolução de caminhos de arquivos no Windows e na revisão redacional deste relatório. Todas as decisões metodológicas, a implementação das transformações de processamento de imagens, a integridade das partições sem vazamento de dados e a conformidade dos arquivos \texttt{predictions\_validation.csv} e \texttt{predictions\_robustness.csv} foram verificadas localmente pelo grupo por meio da execução determinística com \texttt{SEED = 42} e da validação automatizada pelo script oficial \texttt{evaluate\_pathoshift\_crc.mjs}.
+
+\begin{thebibliography}{9}
+\bibitem{kather2018}
+Kather, J. N., Halama, N., \& Marx, A. (2018). \emph{100,000 histological images of human colorectal cancer and healthy tissue}. Zenodo. \url{https://doi.org/10.5281/zenodo.1214456}
+\end{thebibliography}
+
+\end{document}

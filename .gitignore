@@ -1,0 +1,27 @@
+@"
+# Datasets e arquivos compactados pesados
+NCT-CRC-HE-100K-NONORM/
+CRC-VAL-HE-7K/
+*.zip
+*.tif
+*.tiff
+
+# Pesos da ResNet18 (baixados automaticamente pelo torchvision se ausentes)
+models/*.pt
+
+# Cache Python e ambientes virtuais
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Rascunhos internos e auxiliares LaTeX
+PROMPT.md
+*.aux
+*.log
+*.out
+*.toc
+"@ | Set-Content -Path ".gitignore" -Encoding UTF8
+
+git init
+git status
