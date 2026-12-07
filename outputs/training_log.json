@@ -3,11 +3,11 @@
   "train_samples": 9000,
   "hardware_train": {
     "platform": "Windows-11-10.0.26300-SP0",
-    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "processor": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
     "cpu_count": 12,
     "gpu_used": "None (CPU)"
   },
-  "preproc_fit_seconds": 46.077,
+  "preproc_fit_seconds": 31.956,
   "reinhard_target_lab_mean": [
     168.26,
     148.105,
@@ -23,35 +23,35 @@
       "backbone": "classic",
       "preproc_mode": "none",
       "feature_dim": 139,
-      "train_seconds": 56.817,
+      "train_seconds": 44.46,
       "artifact_size_mb": 0.01
     },
     "ablation_preproc_classic": {
       "backbone": "classic",
       "preproc_mode": "full",
       "feature_dim": 139,
-      "train_seconds": 101.527,
+      "train_seconds": 74.809,
       "artifact_size_mb": 0.01
     },
     "ablation_resnet_raw": {
       "backbone": "resnet18",
       "preproc_mode": "none",
       "feature_dim": 512,
-      "train_seconds": 199.382,
+      "train_seconds": 128.81,
       "artifact_size_mb": 0.031
     },
     "ablation_resnet_color": {
       "backbone": "resnet18",
       "preproc_mode": "color_only",
       "feature_dim": 512,
-      "train_seconds": 232.938,
+      "train_seconds": 142.777,
       "artifact_size_mb": 0.031
     },
     "proposed_full": {
       "backbone": "resnet18",
       "preproc_mode": "full",
       "feature_dim": 512,
-      "train_seconds": 244.212,
+      "train_seconds": 148.781,
       "artifact_size_mb": 0.031
     }
   }

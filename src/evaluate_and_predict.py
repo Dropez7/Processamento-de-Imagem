@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 from src.features_model import PathoShiftModel, ResNet18FeatureExtractor
 from src.perturbations import apply_deterministic_perturbation
-from src.utils import CLASSES, resolve_image_path
+from src.utils import CLASSES, FINAL_MODEL, resolve_image_path
 
 
 def build_robustness_images(rob_df: pd.DataFrame, data_root: Path) -> List[np.ndarray]:
@@ -117,10 +117,13 @@ def evaluate_all(
     val_df = pd.read_csv(val_manifest)
     rob_df = pd.read_csv(rob_manifest)
 
-    imgs_val = [
-        cv2.imread(str(resolve_image_path(data_root, p)), cv2.IMREAD_COLOR)
-        for p in val_df["image_path"]
-    ]
+    imgs_val = []
+    for p in tqdm(val_df["image_path"], desc="Lendo imagens de validação"):
+        img_path = resolve_image_path(data_root, p)
+        img = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
+        if img is None:
+            raise FileNotFoundError(f"Falha ao ler imagem: {img_path}")
+        imgs_val.append(img)
     imgs_rob = build_robustness_images(rob_df, data_root)
 
     # Força inferência estritamente em CPU conforme Seção 11.4 (< 10 min por manifesto)
@@ -136,7 +139,7 @@ def evaluate_all(
         "ablation_resnet_color",
         "proposed_full",
     ]
-    summary: Dict[str, object] = {"models": {}}
+    summary: Dict[str, object] = {"final_model": FINAL_MODEL, "models": {}}
 
     for name in model_names:
         print(f"\n=== Avaliando em CPU: {name} ===")
@@ -199,7 +202,7 @@ def evaluate_all(
             f"Queda ΔF1={f1_drop:.4f} (-{rel_drop_pct:.2f}%)"
         )
 
-        if name == "proposed_full":
+        if name == FINAL_MODEL:
             val_out_df.to_csv("predictions_validation.csv", index=False, encoding="utf-8")
             rob_out_df.to_csv("predictions_robustness.csv", index=False, encoding="utf-8")
             run_node_evaluator(

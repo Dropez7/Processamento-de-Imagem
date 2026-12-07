@@ -10,6 +10,10 @@ import torch
 CLASSES: List[str] = ["ADI", "BACK", "DEB", "LYM", "MUC", "MUS", "NORM", "STR", "TUM"]
 SEED: int = 42
 
+# Configuração entregue em predictions_*.csv: a de maior F1-macro em validation.csv
+# (ver outputs/metrics_summary.json). robustness.csv não participa da escolha.
+FINAL_MODEL: str = "ablation_resnet_raw"
+
 
 def set_global_seed(seed: int = SEED) -> None:
     random.seed(seed)

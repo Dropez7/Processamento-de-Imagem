@@ -1,5 +1,4 @@
-@"
-# Datasets e arquivos compactados pesados
+# Imagens do dataset e arquivos compactados (não podem ir na entrega)
 NCT-CRC-HE-100K-NONORM/
 CRC-VAL-HE-7K/
 *.zip
@@ -21,7 +20,6 @@ PROMPT.md
 *.log
 *.out
 *.toc
-"@ | Set-Content -Path ".gitignore" -Encoding UTF8
-
-git init
-git status
+*.fls
+*.fdb_latexmk
+*.synctex.gz
