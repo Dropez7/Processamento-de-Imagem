@@ -163,7 +163,8 @@ def run_eda(
         ax.set_title(f"{label} ({sample_row['image_id']})", fontsize=8)
         ax.axis("off")
     plt.tight_layout()
-    plt.savefig(output_dir / "figures" / "class_examples_grid.png", dpi=150)
+    # Grade de fotos: JPEG (qualidade 90) ocupa uma fração do PNG
+    plt.savefig(output_dir / "figures" / "class_examples_grid.jpg", dpi=150, pil_kwargs={"quality": 90})
     plt.close()
 
     summary = {

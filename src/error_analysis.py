@@ -69,7 +69,8 @@ def generate_figures(
             ax.set_yticks([])
 
     plt.tight_layout()
-    plt.savefig(fig_dir / "fig_perturbations_and_preproc.png", dpi=200)
+    # Grade de fotos: JPEG (qualidade 90) ocupa uma fração do PNG
+    plt.savefig(fig_dir / "fig_perturbations_and_preproc.jpg", dpi=200, pil_kwargs={"quality": 90})
     plt.close()
 
     # 2. Matrizes de Confusão do modelo entregue (Validação vs Robustez)
@@ -191,7 +192,7 @@ def generate_figures(
             )
 
     plt.tight_layout(h_pad=3.0)
-    plt.savefig(fig_dir / "fig_error_analysis_cases.png", dpi=200)
+    plt.savefig(fig_dir / "fig_error_analysis_cases.jpg", dpi=200, pil_kwargs={"quality": 90})
     plt.close()
 
     print(f"Figuras salvas em {fig_dir}")

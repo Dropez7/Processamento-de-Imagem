@@ -56,7 +56,7 @@ A análise exploratória (amostra estratificada de 495 imagens de treino) confir
   \centering
   \includegraphics[width=0.48\linewidth]{sharpness_boxplot.png}
   \hfill
-  \includegraphics[width=0.40\linewidth]{fig_perturbations_and_preproc.png}
+  \includegraphics[width=0.40\linewidth]{fig_perturbations_and_preproc.jpg}
   \caption{\textbf{Esquerda:} nitidez (variância do Laplaciano) por classe no treino. \textbf{Direita:} exemplo de cada perturbação de \texttt{robustness.csv} e o resultado do pré-processamento proposto sobre a imagem perturbada.}
   \label{fig:eda_preproc}
 \end{figure}
@@ -161,7 +161,7 @@ Os erros são frequentemente \textbf{superconfiantes}: a confiança média é 0,
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.80\linewidth]{fig_error_analysis_cases.png}
+  \includegraphics[width=0.80\linewidth]{fig_error_analysis_cases.jpg}
   \caption{Exemplos do conjunto de robustez, um por perturbação, para o modelo entregue. \textbf{Linha superior:} acertos de maior confiança em casos que o baseline errou. \textbf{Linha inferior:} falhas de maior confiança, com a predição do baseline para comparação.}
   \label{fig:cases}
 \end{figure}
